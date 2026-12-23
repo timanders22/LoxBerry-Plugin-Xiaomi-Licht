@@ -2524,6 +2524,9 @@ function xl_bremse_zustand_passt(array $w, $groesse, $wert)
             }
             return (isset($w['hell'], $w['ein']) && (int) $w['hell'] >= 0) ? ((int) $w['hell'] === $v && (int) $w['ein'] === 1) : null;
         case 'ct':
+            if (isset($w['ein']) && (int) $w['ein'] === 0) {
+                return false;
+            }
             return isset($w['ct']) && (int) $w['ct'] >= 0 ? ((int) $w['ct'] === $v) : null;
         case 'nacht':
             return isset($w['modus']) && (int) $w['modus'] >= 0 ? ((int) $w['modus'] === $v) : null;
@@ -2621,7 +2624,8 @@ function xl_bremse_merken($cmd, $wert, $lampe, $cfg)
         }
     }
     $g = xl_bremse_wert($cmd, $wert);
-    $verdraengt = array('ein' => array('hell', 'nacht'), 'hell' => array('ein', 'nacht'), 'ct' => array('nacht'),
+    $verdraengt = array('ein' => array('hell', 'ct', 'nacht'),
+                        'hell' => $g !== null && $g[1] === '0' ? array('ein', 'ct', 'nacht') : array('ein', 'nacht'), 'ct' => array('ein', 'nacht'),
                         'nacht' => array('ein', 'hell', 'ct'));
     foreach ($ziele as $nr) {
         if ($g === null) {
@@ -2667,7 +2671,8 @@ function xl_befehl_absetzen(array $auftrag, $wartezeit = null)
     if (!is_dir($ordner) && !@mkdir($ordner, 0775, true) && !is_dir($ordner)) {
         return array(0, 'WARTESCHLANGE');
     }
-    $kennung = bin2hex(random_bytes(8));
+    $uhr = explode(' ', microtime());
+    $kennung = sprintf('%08x%05x%03x', (int) $uhr[1], min(999999, (int) ((float) $uhr[0] * 1000000)), random_int(0, 4095));
     $auftrag['ts'] = time();
     $auftrag['kennung'] = $kennung;
     $js = json_encode($auftrag);

@@ -3,9 +3,14 @@
 Bindet Deckenleuchten von Xiaomi und Yeelight an Loxone an und meldet den **echten Zustand** zurück – auch wenn jemand
 die Lampe über die Mi-Home- oder Yeelight-App, Alexa oder den Wandschalter verändert.
 
-Version 0.9.18 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Version 0.9.19 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.19
+
+- **Behoben – Lampe blieb nach „aus“ dunkel:** Eine Farbtemperatur schaltet die Lampe mit ein. Kam binnen 60 Sekunden nach „aus“ dieselbe Farbtemperatur wie vorher, galt sie als unverändert und ging nicht hinaus. Ein, Aus und Helligkeit 0 verwerfen jetzt auch die gemerkte Farbtemperatur.
+- **Behoben – Reihenfolge der Befehle:** Warteten mehrere Befehle gleichzeitig, arbeitete der Dienst sie in zufälliger Reihenfolge ab; aus „aus“ und dann „ein“ konnte „aus“ als letzter Befehl werden. Jetzt gilt die Reihenfolge, in der sie kamen.
 
 ## Neu in 0.9.18
 
