@@ -22,7 +22,7 @@ function xl_test_reiter_probe($datei = null)
     preg_match_all('/data-ziel="tab-([a-z]+)"/', $t, $m1);
     preg_match_all('/class="sm-seite<\?= \$xl_tab === \'tab-([a-z]+)\' \? \' sm-active\' : \'\' \?>" id="tab-([a-z]+)"/', $t, $m2);
     $muster = preg_match('#\$xl_muster = \'/\^tab-\(([a-z|]+)\)\$/\';#', $t, $m3) ? explode('|', $m3[1]) : array();
-    preg_match_all("/^\s+'([a-z]+)'\s+=> (?:'REITER\.[A-Z]+'|null),/m", $t, $m4);
+    preg_match_all("/^\s+'([a-z]+)'\s+=> (?:'(?:REITER|SCHAUBILD)\.[A-Z]+'|null),/m", $t, $m4);
     $leiste = $m1[1];
     $bereiche = array();
     foreach ($m2[1] as $i => $a) {
@@ -145,6 +145,8 @@ function xl_test_zeilen($offen)
     $z[] = array($ok, xl_t('TEST.F_REITER'), $t);
     list($ok, $t) = xl_test_formulare_probe();
     $z[] = array($ok, xl_t('TEST.F_FORMULARE'), $t);
+    list($ok, $t) = schaubild_pruefzeile(require __DIR__ . '/schaubild_linie.php');
+    $z[] = array($ok, xl_t('SCHAUBILD.PRUEFUNG'), xl_e($t));
     list($ok, $n, $a, $b) = xl_mqtt_namen_probe();
     $z[] = array($ok, xl_t('TEST.F_THEMEN'), $ok ? sprintf(xl_t('TEST.A_THEMEN_OK'), $n)
         : sprintf(xl_t('TEST.A_THEMEN_FEHL'), xl_e(implode(', ', $a)), xl_e(implode(', ', $b))));

@@ -334,14 +334,18 @@ function xl_dz_befehl(array &$lampen, array $a)
         return array(0, 'WERT');
     }
     $ziele = (isset($a['lampe']) && $a['lampe'] === 'alle') ? array_keys($lampen) : array((int) (isset($a['lampe']) ? $a['lampe'] : 0));
-    $erg = array(1, '');
+    $erg = array(1, '', '');
     foreach ($ziele as $nr) {
         if (!isset($lampen[$nr])) {
             return array(0, 'LAMPE_UNBEKANNT');
         }
         list($ok, $info) = xl_dz_befehl_lampe($nr, $lampen[$nr], $cmd, $wert);
         if ($erg[1] === '' || (!$ok && $erg[0] === 1)) {
-            $erg = array($ok ? 1 : 0, $info);
+            $erg[0] = $ok ? 1 : 0;
+            $erg[1] = $info;
+        }
+        if (!$ok && count($ziele) > 1) {
+            $erg[2] .= ', Lampe ' . (int) $nr . ' ' . $info;
         }
     }
     return $erg;
@@ -516,7 +520,11 @@ function xl_dz_warteschlange(array &$lampen)
     $auftraege = array();
     foreach ($liste as $f) {
         $a = json_decode((string) @file_get_contents($f), true);
-        @unlink($f);
+        if (!@unlink($f)) {
+            xl_log_gebremst('befehl_entnehmen', 'Ein Auftrag liess sich nicht aus der Warteschlange entfernen und wird nicht'
+                . ' ausgefuehrt. Rechte auf ' . $o . ' pruefen.', 300);
+            continue;
+        }
         if (is_array($a) && isset($a['kennung']) && preg_match('/^[0-9a-f]{16}\z/', (string) $a['kennung'])) {
             $auftraege[] = $a;
         }
@@ -530,12 +538,14 @@ function xl_dz_warteschlange(array &$lampen)
             xl_log('Befehl verworfen (' . $alter . ' s alt).');
             continue;
         }
-        list($ok, $info) = xl_dz_befehl($lampen, $a);
+        $erg = xl_dz_befehl($lampen, $a);
+        list($ok, $info) = $erg;
         xl_json_schreiben($antw . '/' . $a['kennung'] . '.json', array('ok' => $ok, 'info' => $info), 0644);
         xl_log('Befehl ' . (isset($a['cmd']) ? preg_replace('/[^a-z]/', '', (string) $a['cmd']) : '?') . ' '
             . (isset($a['wert']) ? preg_replace('/[^a-z0-9]/', '', (string) $a['wert']) : '') . ' an Lampe '
             . (isset($a['lampe']) ? ($a['lampe'] === 'alle' ? 'alle' : (int) $a['lampe']) : '?')
-            . ((isset($a['quelle']) && $a['quelle'] === 'mqtt') ? ' (ueber MQTT)' : '') . ': ' . ($ok ? 'ausgefuehrt' : 'abgelehnt') . ' - ' . $info);
+            . ((isset($a['quelle']) && $a['quelle'] === 'mqtt') ? ' (ueber MQTT)' : '') . ': ' . ($ok ? 'ausgefuehrt' : 'abgelehnt') . ' - ' . $info
+            . (isset($erg[2]) && $erg[2] !== '' ? ' (gescheitert: ' . substr($erg[2], 2) . ')' : ''));
         $etwas = true;
     }
     foreach (glob($antw . '/*.json') ?: array() as $f) {

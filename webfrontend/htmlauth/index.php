@@ -2,13 +2,17 @@
 /**
  * Xiaomi Licht - Bedienoberflaeche (Gruppe 34, Entwurf 3.7, E-E16; Regeln/04; Kopf wie Dashboard, Entscheidung Nr. 43).
  *
- * Reiter: Einstellungen | MQTT | Einbindung in Loxone | Test | Logdateien. Diese Datei ist NUR Oberflaeche: die Lampen
+ * Reiter: Einstellungen | Schaubild | MQTT | Einbindung in Loxone | Test | Logdateien. Diese Datei ist NUR Oberflaeche: die Lampen
  * liest der Dienst (bin/xl_dienst.php), der Miniserver spricht mit webfrontend/html/index.php bzw. ueber das
  * MQTT-Gateway V2. Netz nur auf Knopfdruck (Suche, Cloud-Abruf) und im Reiter Test, wenn er serverseitig offen ist.
  * Jedes Formular traegt das Merkmal (fmt) und formular=<name>; EINE Pruefung vor allen Handlern; jeder POST endet mit
  * 303 (Einmalmeldung). Token: Passwortfeld, nie vorbefuellt, leeres Feld behaelt, Loeschhaken (Regeln/04 :246, /05).
  * Praefix 'xl_', weil LBWeb::lbheader() SDK-Globale setzt. PHP 7.4, 8.4, 8.5.
  */
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen(array('index' => 1, 'l_entfernen' => 1, 'l_ip' => 1, 'l_lan' => 1, 'l_name' => 1, 'l_nr' => 1, 'l_token' => 1,
+    'l_token_loeschen' => 1, 'tts_ziel_art' => 1, 'tts_ziel_ein' => 1, 'tts_ziel_laut' => 1, 'tts_ziel_loeschen' => 1,
+    'tts_ziel_sprache' => 1, 'tts_ziel_wo' => 1));
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
 $xl_gefunden_lib = false;
@@ -43,12 +47,13 @@ if ($xl_p['home'] !== '' && !is_dir($xl_p['datadir'])) {
  * dieses Feld und den Ausdruck darunter (Regeln/04). */
 $xl_reiter = array(
     'settings' => 'REITER.EINSTELLUNGEN',
+    'schaubild' => 'SCHAUBILD.REITER',
     'mqtt'     => null,
     'loxone'   => 'REITER.LOXONE',
     'test'     => 'REITER.TEST',
     'log'      => 'REITER.LOG',
 );
-$xl_muster = '/^tab-(settings|mqtt|loxone|test|log)$/';
+$xl_muster = '/^tab-(settings|schaubild|mqtt|loxone|test|log)\z/';
 $xl_tab = 'tab-settings';
 if (isset($_POST['activetab']) && is_string($_POST['activetab']) && preg_match($xl_muster, $_POST['activetab'])) {
     $xl_tab = $_POST['activetab'];
@@ -101,6 +106,16 @@ if ($xl_post && isset($_POST['ansage_speichern'])) {
     elseif ($xl_ao) { $xl_meldungen[] = trim(xl_t('ANSAGEPLUGIN.M_OK') . ' ' . implode(' ', $xl_ah)); }
     else { $xl_fehler[] = xl_t('ANSAGEPLUGIN.M_FEHL'); }
     $xl_tab = 'tab-settings';
+}
+/* Schaubild (schaubild.php, schaubild_linie.php) */
+$xl_sb = require __DIR__ . '/schaubild_linie.php';
+$xl_sb_felder = '<input data-role="none" type="hidden" name="fmt" value="' . xl_e($xl_fmt) . '"><input data-role="none" type="hidden" name="activetab" value="tab-schaubild">';
+if (!$xl_post_roh) { schaubild_abruf($xl_sb, $xl_sb_felder); }
+if ($xl_post && isset($_POST['action']) && $_POST['action'] === 'schaubild') {
+    list($xl_sb_ok, $xl_sb_satz) = schaubild_absenden($xl_sb, $_POST);
+    if ($xl_sb_ok) { $xl_meldungen[] = $xl_sb_satz; } else { $xl_misslungen[] = $xl_sb_satz; }
+    $xl_tab = 'tab-schaubild';
+    $xl_post = false;
 }
 if ($xl_post) {
     $xl_cfg = xl_config();
@@ -582,7 +597,14 @@ if ($xl_rahmen) {
 .sm-log { background: #f4f4f4; border: 1px solid #ccc; padding: 10px; font-size: 0.82em;
     overflow: auto; margin: 8px 0; max-height: 420px; white-space: pre-wrap; font-family: Consolas, "Courier New", monospace; }
 .sm-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; align-items: stretch; }
-.sm-knopfreihe form { margin: 0; display: flex; }
+.sm-knopfreihe form { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.sm-knopfreihe form > label, .sm-knopfreihe form > input { align-self: center; }
+@media (max-width: 640px) {
+    .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; flex-shrink: 1; }
+    .sm-wrap select[data-role], .sm-wrap textarea[data-role], .sm-wrap input[data-role] { max-width: 100%; box-sizing: border-box; }
+    .sm-wrap label { white-space: normal; }
+    .sm-wrap code, .sm-wrap .sm-mono { overflow-wrap: anywhere; }
+}
 .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn {
     flex: 0 0 auto; min-width: 250px; text-align: center; display: inline-flex;
     align-items: center; justify-content: center; line-height: 1.25;
@@ -657,6 +679,8 @@ if ($xl_rahmen) {
 <div class="sm-tabs">
 	<a class="sm-tab<?= $xl_tab === 'tab-settings' ? ' sm-active' : '' ?>" data-ziel="tab-settings"
 	   href="index.php?form=settings"><?= xl_e(xl_t('REITER.EINSTELLUNGEN')) ?></a>
+	<a class="sm-tab<?= $xl_tab === 'tab-schaubild' ? ' sm-active' : '' ?>" data-ziel="tab-schaubild"
+	   href="index.php?form=schaubild"><?= xl_e(xl_t('SCHAUBILD.REITER')) ?></a>
 	<a class="sm-tab<?= $xl_tab === 'tab-mqtt' ? ' sm-active' : '' ?>" data-ziel="tab-mqtt"
 	   href="index.php?form=mqtt">MQTT</a>
 	<a class="sm-tab<?= $xl_tab === 'tab-loxone' ? ' sm-active' : '' ?>" data-ziel="tab-loxone"
@@ -940,6 +964,12 @@ $xl_cloud = isset($xl_zusatz['cloud']) && is_array($xl_zusatz['cloud']) ? $xl_zu
 <button data-role="none" class="sm-btn sm-b-aktion" type="submit" name="xl_zurueck" value="1"><?= xl_e(xl_t('EINST.K_ZURUECK')) ?></button>
 </div>
 </form>
+</div>
+
+<!-- ================= Reiter: Schaubild ================= -->
+<div class="sm-seite<?= $xl_tab === 'tab-schaubild' ? ' sm-active' : '' ?>" id="tab-schaubild">
+<h2><?= xl_e(xl_t('SCHAUBILD.REITER')) ?></h2>
+<?= schaubild_reiter_html($xl_sb, $xl_sb_felder) ?>
 </div>
 
 <!-- ================= Reiter: MQTT ================= -->
@@ -1274,6 +1304,7 @@ if (class_exists('LBWeb', false) && method_exists('LBWeb', 'loglist_html')) {
 	});
 })();
 </script>
+<script src="beschriftung.js?v=<?= (int) @filemtime(__DIR__ . '/beschriftung.js') ?>" defer></script>
 <?php
 if ($xl_rahmen) {
     LBWeb::lbfooter();

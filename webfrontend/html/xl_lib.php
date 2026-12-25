@@ -6,6 +6,7 @@ require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit
  * Laden nur Funktionen an und antwortet bei direktem Aufruf mit 403. Die Beschreibung dieser Linie steht in
  * xl_sicherung_beschreibung(). */
 require_once __DIR__ . '/sicherung.php';
+require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/uhrabgleich.php';   // gemeinsames Uhrmodul (Frage 95), Abschrift von Werkzeuge/gemeinsam/uhrabgleich.php
 /**
  * Xiaomi Licht - gemeinsame Bibliothek (Kuerzel xl, Ordner xiaomilicht).
@@ -235,6 +236,7 @@ function xl_vorgaben()
         'wartezeit'        => 6,         // so lange wartet ein Befehl auf den Dienst (Werk der Bruecke)
         'nr_hoechste'      => 0,         // hoechste je vergebene Lampennummer (Nummern wandern nie)
         'cloud_region'     => 'de',      // Vorauswahl der Region im Cloud-Abruf
+        'schaubild'        => schaubild_vorgaben(),
     );
 }
 
@@ -3088,6 +3090,8 @@ function xl_sicherung_wert_pruefen($k, $w)
             return in_array($w, $r['regionen'], true) ? array() : array(sprintf(xl_t('EINST.SICH_W_SCHALTER'), $k));
         case 'lampen':
             return xl_lampen_pruefen($w);
+        case 'schaubild':
+            return array_map(function ($x) { return 'schaubild: ' . schaubild_t($x, array('t' => 'xl_t')); }, schaubild_block_pruefen($w));
     }
     return array(sprintf(xl_t('EINST.SICH_FREMD'), $k));
 }
@@ -3102,6 +3106,17 @@ function xl_ansage_schluessel()
 function xl_ansage_vorgaben()
 {
     return array('tts' => ansage_werk_block(), 'ansage_regeln' => ansage_regeln_vorgaben(), 'ansage_haken' => array('geraet' => 0), 'meldung' => meld_vorgaben(xl_meld_haken_vorgabe(), xl_meld_haken_vorgabe()), 'ansage_token_herkunft' => array(), 'ansage_aus_datei' => 0);
+}
+
+/** Der Satz, warum ein Schluessel der Sprachansagen nicht gilt (nie ein Wert); ohne Kennung des Moduls der allgemeine Satz. */
+function xl_ansage_warum($k, $w)
+{
+    $g = '';
+    if ($k === 'tts' && is_array($w)) { ansage_wert_pruefen(ansage_sicherung_bereinigen($w), $g, xl_ansage_modi()); }
+    if ($k === 'ansage_regeln' && is_array($w)) { ansage_regeln_wert($w, $g); }
+    if ($g === '') { return xl_t('ANSAGEPLUGIN.M_FEHL'); }
+    $t = ansage_kennung_text($g, xl_ansage_k());
+    return strpos($t, $k . '.') === 0 ? $t : $k . ': ' . $t;
 }
 
 /** Wertpruefung fuer die Sprachansagen: null = nicht meine Schluessel, sonst tauglich ja/nein. */
@@ -3581,6 +3596,7 @@ function xl_sicherung_beschreibung()
         'ansage_regeln' => sicherung_block(array_keys(ansage_regeln_vorgaben())) + array('fehlt' => 'behalten'),
         'ansage_haken' => sicherung_block(array('geraet')) + array('fehlt' => 'behalten'),
         'meldung'      => meld_sicherung_knoten(xl_ansage_anlaesse(), xl_meld_k()),     // 0.9.16
+        'schaubild'    => schaubild_sicherung_knoten(array('t' => 'xl_t')),
         /* Die Lampenliste: feste Felder je Zeile; ein unbekanntes Feld wird verworfen und genannt. Ohne
          * Zuordnungsschluessel wie bis 0.9.8: ein leeres Feld einer Zeile wird uebernommen, wie es in der Datei steht
          * (Regeln/05 Regel 3 greift in Listen nur mit Zuordnungsschluessel). */
@@ -3601,7 +3617,7 @@ function xl_sicherung_beschreibung()
         'nie_aus_datei' => array('ansage_token_herkunft', 'ansage_aus_datei'),
         'pruefen' => function ($k, $w) {
             $aw = xl_ansage_wert($k, $w);
-            if ($aw !== null) { return $aw ? '' : xl_t('ANSAGEPLUGIN.M_FEHL') . ' (' . $k . ')'; }
+            if ($aw !== null) { return $aw ? '' : xl_e(xl_ansage_warum((string) $k, $w)); }
             return xl_sicherung_wert_pruefen($k, $w);     // Liste der Beanstandungen, leer = in Ordnung
         },
         'vorbehandeln' => 'xl_sicherung_vorbehandeln',

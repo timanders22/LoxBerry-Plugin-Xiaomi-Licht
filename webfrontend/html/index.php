@@ -13,9 +13,12 @@
  *                                  CMD;OK=0;GRUND=ENDPUNKT_AUS (gebremst protokolliert). Lese-Regel: fehlt -> 0.
  * Der Endpunkt legt nichts an und schreibt keine Konfiguration (xl_config(false), Regeln/05).
  */
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen();
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 ini_set('display_errors', '0');
 require_once __DIR__ . '/xl_lib.php';
+schaubild_band_http('cmd', array('lampe', 'wert'));
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -29,7 +32,7 @@ if ($xl_soll === '') {
     echo $xl_selbsttest ? "SELFTEST;OK=0;ERR=KEIN_TOKEN_EINGERICHTET\n" : "CMD;OK=0;GRUND=KEIN_TOKEN_GESETZT\n";
     exit;
 }
-if (!xl_token_gueltig($xl_soll) || !hash_equals($xl_soll, $xl_ist)) {
+if (!xl_token_gueltig($xl_soll) || !schaubild_band_frei(hash_equals($xl_soll, $xl_ist))) {
     http_response_code(403);
     echo $xl_selbsttest ? "SELFTEST;OK=0;ERR=TOKEN\n" : "CMD;OK=0;GRUND=TOKEN\n";
     exit;

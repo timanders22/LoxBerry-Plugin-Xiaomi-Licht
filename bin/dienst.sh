@@ -27,7 +27,7 @@ xl_wurzel_suchen() {
     return 1
 }
 XL_UMGEBUNG_HOME="${LBHOMEDIR:-}"
-if [ -n "${LBHOMEDIR:-}" ] && [ -d "$LBHOMEDIR/config/plugins" ] && [ -d "$LBHOMEDIR/data/plugins" ]; then
+if [ -n "${LBHOMEDIR:-}" ] && [ -d "$LBHOMEDIR/config/plugins" ] && [ -d "$LBHOMEDIR/data/plugins" ] && [ -f "$LBHOMEDIR/config/system/general.json" ]; then
     LBHOMEDIR=$(cd "$LBHOMEDIR" && pwd -P)
 else
     LBHOMEDIR=$(xl_wurzel_suchen) || LBHOMEDIR=""
