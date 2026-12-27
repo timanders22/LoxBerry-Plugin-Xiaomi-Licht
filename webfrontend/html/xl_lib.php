@@ -8,6 +8,7 @@ require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit
 require_once __DIR__ . '/sicherung.php';
 require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/uhrabgleich.php';   // gemeinsames Uhrmodul (Frage 95), Abschrift von Werkzeuge/gemeinsam/uhrabgleich.php
+require_once __DIR__ . '/gesund.php';
 /**
  * Xiaomi Licht - gemeinsame Bibliothek (Kuerzel xl, Ordner xiaomilicht).
  *
@@ -1781,9 +1782,11 @@ function xl_dienst_laeuft()
     return (!$frei && $blockiert) ? 1 : 0;
 }
 
+/** 1 = soll laufen; auch nach einem gescheiterten Start, vor dem es soll_laufen noch nicht gab (bin/dienst.sh). */
 function xl_dienst_soll()
 {
-    return is_file(xl_paths()['datadir'] . '/soll_laufen') ? 1 : 0;
+    $d = xl_paths()['datadir'];
+    return is_file($d . '/soll_laufen') || is_file($d . '/start_gescheitert') ? 1 : 0;
 }
 
 /**
@@ -1811,12 +1814,21 @@ function xl_upgrade_marke()
     return array(1, 1, max(0, $alter));
 }
 
+/** Unter der Update-Marke: der Satz fuer die Seite, sonst ''. */
+function xl_dienst_sperre($befehl = 'restart')
+{
+    $p = xl_paths();
+    return gesund_dienst_sperre($p['home'], $p['plugin'], $befehl);
+}
+
 /** $befehl start|stop|restart ueber bin/dienst.sh. Rueckgabe array(ok, Ausgabe). */
 function xl_dienst($befehl)
 {
     if (!in_array($befehl, array('start', 'stop', 'restart'), true)) {
         return array(0, 'Unbekannter Befehl.');
     }
+    $sperre = xl_dienst_sperre($befehl);
+    if ($sperre !== '') { return array(0, $sperre); }
     $skript = xl_paths()['bindir'] . '/dienst.sh';
     if (!is_file($skript)) {
         return array(0, 'dienst.sh nicht gefunden.');
@@ -1946,7 +1958,7 @@ function xl_mqtt_zustand()
     };
     return array(
         'gefunden'  => 1,
-        'autostart' => in_array((string) $hol('Gatewayautostart', 'gatewayautostart'), array('1', 'true'), true) ? 1 : 0,
+        'autostart' => gesund_autostart($hol('Gatewayautostart', 'gatewayautostart')) ? 1 : 0,
         'fassung'   => (int) $hol('Gatewayversion', 'gatewayversion'),
         'udpport'   => (int) $hol('Udpinport', 'udpinport'),
     );
@@ -2041,6 +2053,14 @@ function xl_mqtt_hakenliste_alle()
     return $soll;
 }
 
+/** Dieselbe Liste in der Form von gesund_haken_abgleich(). */
+function xl_v2_haken_soll()
+{
+    $soll = array();
+    foreach (xl_mqtt_hakenliste_alle() as $z) { $soll[] = array('thema' => $z[0], 'name' => $z[1], 'noncached' => (bool) $z[3]); }
+    return $soll;
+}
+
 /**
  * Stehen unter Gateway V2 die Haken? Gelesen wird config/system/subscriptions.json (nur lesen). Rueckgabe
  * array(1|0|2, gesetzt, soll, fehlende Noncached-Haken (Liste)): 1 alle da, 0 es fehlt etwas, 2 nicht feststellbar/V1.
@@ -2053,39 +2073,9 @@ function xl_mqtt_v2_haken_lage()
     if ((int) $m['fassung'] === 1) {
         return array(2, 0, count($soll), array(), 'v1');
     }
-    $d = ($p['home'] !== '') ? json_decode((string) @file_get_contents($p['home'] . '/config/system/subscriptions.json'), true) : null;
-    if (!is_array($d)) {
+    $abo = $p['home'] !== '' ? gesund_abos(gesund_json($p['home'] . '/config/system/subscriptions.json')) : null;
+    if ($abo === null) {
         return array(2, 0, count($soll), array(), 'unklar');
-    }
-    $liste = array();
-    foreach (array('Subscriptions', 'subscriptions') as $s) {
-        if (isset($d[$s]) && is_array($d[$s])) {
-            $liste = $d[$s];
-            break;
-        }
-    }
-    $abo = array();
-    foreach ($liste as $e) {
-        if (!is_array($e)) {
-            continue;
-        }
-        $id = '';
-        foreach (array('Id', 'id', 'Topic', 'topic') as $k) {
-            if (isset($e[$k]) && is_string($e[$k])) {
-                $id = $e[$k];
-                break;
-            }
-        }
-        if ($id === '') {
-            continue;
-        }
-        $nc = false;
-        foreach (array('Noncached', 'noncached') as $k) {
-            if (isset($e[$k])) {
-                $nc = ($e[$k] === true || in_array(strtolower(trim((string) $e[$k])), array('1', 'true', 'yes', 'on'), true));
-            }
-        }
-        $abo[$id] = $nc;
     }
     $gesetzt = 0;
     $nc_fehlt = array();
@@ -3975,89 +3965,46 @@ function xl_cloud_meldungen(array $erg)
     return array($gut, $schlecht);
 }
 
-/* ==================================================================
- * Gesundheit (bin/healthcheck, Kopf der Oberflaeche) - nur Dateien, kein Abruf bei Lampe/Broker/Cloud (Regeln/04 :818)
- * ================================================================== */
-
-/**
- * Rueckgabe array(status, Text) mit status 3 Fehler, 4 Warnung, 5 in Ordnung, 6 Hinweis (Regeln/03 healthcheck; Entwurf
- * 3.6). Mehrere Befunde: der schwerste zaehlt, alle Texte werden genannt.
- */
-function xl_gesundheit()
+/** Die Fakten fuer den Healthcheck (gesund.php); schreibt nichts. Stumme Lampen sind oft gewollt stromlos: Warnung. */
+function xl_gesund_lage()
 {
+    $p = xl_paths();
     $cfg = xl_config(false);
-    $befunde = array();
-    if (xl_config_lage() === 'kaputt') {
-        $befunde[] = array(3, xl_klartext('HEALTH.CFG_KAPUTT'));
-    }
     $lampen = xl_lampen($cfg);
-    $soll = xl_dienst_soll();
-    $leb = xl_dienst_lebenszeichen();
-    if ($soll && ($leb < 0 || $leb > 180)) {
-        $befunde[] = array(3, sprintf(xl_klartext('HEALTH.DIENST_STEHT'), $leb < 0 ? '-' : (string) $leb));
-    }
-    if (!extension_loaded('openssl')) {
-        $befunde[] = array(4, xl_klartext('HEALTH.OPENSSL'));
-    }
+    $laeuft = xl_dienst_laeuft() === 1 || xl_dienst_pid() > 0;
+    $alter = xl_dienst_lebenszeichen();
     $werte = xl_werte();
-    $echtzeit = 0;
-    $erreichbar = 0;
+    $da = 0;
+    $b = array();
+    if ($lampen) {
+        $b[] = gesund_b_dienst(xl_dienst_soll() === 1, $laeuft);
+        $b[] = $laeuft ? gesund_b_alter('LEBEN', $alter, 180, null, gesund_dateialter($p['datadir'] . '/dienst.pid')) : null;
+        $b[] = extension_loaded('openssl') ? null : array(4, xl_t('GESUND.OPENSSL'));
+    } else {
+        $b[] = gesund_b_einrichten(xl_t('GESUND.KEINE_LAMPE'));
+    }
+    $ohne = array();
+    $stumm = array();
     foreach ($lampen as $nr => $l) {
-        $w = isset($werte[$nr]) ? $werte[$nr] : array();
         list($modell) = xl_modell_holen($l);
         $tab = xl_modell($modell);
-        if ($l['token'] === '' && ($l['lan'] === 'aus' || !$tab['lan'])) {
-            $befunde[] = array(4, sprintf(xl_klartext('HEALTH.TOKEN_FEHLT'), $l['name']));
-        }
-        if ($modell !== '' && !$tab['bekannt']) {
-            $befunde[] = array(6, sprintf(xl_klartext('HEALTH.MODELL_UNBEKANNT'), $l['name'], $modell));
-        }
+        if ($l['token'] === '' && ($l['lan'] === 'aus' || !$tab['lan'])) { $ohne[] = xl_t('EINST.T_TOKEN') . ' (' . $l['name'] . ')'; }
+        if ($modell !== '' && !$tab['bekannt']) { $b[] = array(6, sprintf(xl_t('GESUND.MODELL'), $l['name'], $modell)); }
+        $w = (isset($werte[$nr]) ? $werte[$nr] : array()) + array('erreichbar' => 0, 'zuletzt' => 0, 'seit' => 0, 'grund' => '');
+        $bezug = (int) $w['zuletzt'] > 0 ? (int) $w['zuletzt'] : (int) $w['seit'];
         if (!empty($w['erreichbar'])) {
-            $erreichbar++;
-            if ((int) (isset($w['weg']) ? $w['weg'] : 0) === 2) {
-                $echtzeit++;
-            }
-        } elseif ($soll) {
-            $zuletzt = isset($w['zuletzt']) ? (int) $w['zuletzt'] : 0;
-            $seit = isset($w['seit']) ? (int) $w['seit'] : 0;
-            $bezug = $zuletzt > 0 ? $zuletzt : $seit;
-            if ($bezug > 0 && time() - $bezug > 900) {
-                $befunde[] = array(4, sprintf(xl_klartext('HEALTH.LAMPE_WEG'), $l['name'], (int) floor((time() - $bezug) / 60)));
-            }
+            $da++;
+        } elseif ($laeuft && $bezug > 0 && time() - $bezug > 900) {
+            if ($w['grund'] === 'TOKEN') { $b[] = array(4, sprintf(xl_t('CLOUD.G_TOKEN_FALSCH'), $l['name'])); }
+            else { $stumm[] = $l['name']; }
         }
     }
-    if (!$lampen) {
-        $befunde[] = array(6, xl_klartext('HEALTH.KEINE_LAMPE'));
-    }
-    if (!$soll) {
-        $befunde[] = array(6, xl_klartext('HEALTH.DIENST_AUS'));
-    }
-    if (!empty($cfg['befehle_mqtt_ein']) && !empty($cfg['mqtt_ein'])) {
-        list($bl) = xl_bruecke_lage();
-        if ($bl === false) {
-            $befunde[] = array(4, xl_klartext('HEALTH.BRUECKE'));
-        }
-    }
-    if (!empty($cfg['mqtt_ein'])) {
-        $v2 = xl_mqtt_v2_haken_lage();
-        if ($v2[4] === 'v2' && $v2[3]) {
-            $befunde[] = array(4, sprintf(xl_klartext('HEALTH.NONCACHED'), implode(', ', $v2[3])));
-        }
-    }
-    if (!$befunde) {
-        return array(5, sprintf(xl_klartext('HEALTH.OK'), $erreichbar, count($lampen), $echtzeit, $leb < 0 ? '-' : (string) $leb));
-    }
-    $stufe = 6;
-    foreach ($befunde as $b) {
-        if ($b[0] === 3 || ($b[0] === 4 && $stufe !== 3)) {
-            $stufe = ($b[0] === 3) ? 3 : 4;
-        }
-    }
-    $texte = array();
-    foreach ($befunde as $b) {
-        $texte[] = $b[1];
-    }
-    return array($stufe, implode(' ', $texte));
+    $b[] = gesund_b_fehlt($ohne);
+    $b[] = gesund_b_stumm($stumm);
+    $mqtt = !empty($cfg['mqtt_ein']);
+    return array('bereit' => (bool) $lampen, 'befunde' => $b,
+        'gut' => gesund_gut('LEBEN', $alter, sprintf(xl_t('GESUND.ERREICHBAR'), $da, count($lampen))),
+        'mqtt' => $mqtt ? 'udp' : '', 'haken' => $mqtt ? xl_v2_haken_soll() : null);
 }
 
 /* ==================================================================

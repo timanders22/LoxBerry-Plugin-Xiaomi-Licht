@@ -60,6 +60,7 @@ PLOG="$LBHOMEDIR/log/plugins/$PNAME"
 PCONFIG="$LBHOMEDIR/config/plugins/$PNAME"
 PID="$PDATA/dienst.pid"
 SOLL="$PDATA/soll_laufen"
+GESCHEITERT="$PDATA/start_gescheitert"
 MARKE="$LBHOMEDIR/data/plugins/$PNAME.upgrade_laeuft"
 LOGDATEI="$PLOG/xl.log"
 STARTLOG="$PLOG/dienst_start.log"
@@ -69,6 +70,10 @@ DIENSTUID=$(id -u loxberry 2>/dev/null || id -u)
 ordner_anlegen() {
     mkdir -p "$PDATA" "$PLOG" 2>/dev/null
     chmod 700 "$PDATA" 2>/dev/null
+}
+start_gescheitert_merken() {
+    ordner_anlegen
+    date +%s 2>/dev/null > "$GESCHEITERT"
 }
 laeuft() {
     [ -f "$PID" ] || return 1
@@ -130,19 +135,22 @@ marke_sperrt() {
 }
 starten() {
     if laeuft; then
+        rm -f "$GESCHEITERT" "$PDATA.upgrade_anfang/merker/"*
         echo "laeuft bereits (PID $(cat "$PID"))"
         return 0
     fi
     if marke_sperrt; then
-        echo "Eine Aktualisierung dieses Plugins laeuft - der Dienst wird danach gestartet."
+        echo "Eine Aktualisierung dieses Plugins laeuft - jetzt wird nichts gestartet. Lief der Dienst vorher und wurde er seitdem nicht angehalten, startet ihn die Installation am Ende selbst; sonst danach erneut starten."
         return 0
     fi
     if ! command -v php >/dev/null 2>&1; then
         echo "FEHLER: PHP nicht gefunden - ohne PHP laeuft der Dienst nicht."
+        start_gescheitert_merken
         return 1
     fi
     if [ ! -f "$SKRIPT" ]; then
         echo "FEHLER: $SKRIPT fehlt. Plugin neu installieren."
+        start_gescheitert_merken
         return 1
     fi
     if [ ! -f "$PCONFIG/xiaomilicht.json" ]; then
@@ -156,15 +164,18 @@ starten() {
     echo $! > "$PID"
     sleep 1
     if laeuft; then
+        rm -f "$GESCHEITERT" "$PDATA.upgrade_anfang/merker/"*
         echo "gestartet (PID $(cat "$PID"))"
         return 0
     fi
     echo "FEHLER: Start fehlgeschlagen - siehe dienst_start.log und xl.log (Reiter Logdateien)."
     rm -f "$PID"
+    start_gescheitert_merken
     return 1
 }
 anhalten() {
-    rm -f "$SOLL"
+    rm -f "$SOLL" "$GESCHEITERT"
+    [ -n "${UPGD_LAEUFT:-}" ] || rm -f "$PDATA.upgrade_anfang/merker/"* "$PDATA.upgrade_daten/daten/soll_laufen" "$PDATA.soll_laufen"
     ETWAS=0
     if laeuft; then
         P=$(cat "$PID")
@@ -203,7 +214,12 @@ sperren() {
 case "$1" in
     start)   sperren; starten ;;
     stop)    sperren; anhalten ;;
-    restart) sperren; anhalten; sleep 1; starten ;;
+    restart)
+        if marke_sperrt; then
+            echo "Eine Aktualisierung dieses Plugins laeuft - der Dienst wurde nicht angefasst. Lief er vorher und wurde er seitdem nicht angehalten, startet ihn die Installation am Ende selbst; sonst danach erneut starten."
+            exit 0
+        fi
+        sperren; anhalten; sleep 1; starten ;;
     status)
         if laeuft; then
             echo "laeuft $(cat "$PID")"

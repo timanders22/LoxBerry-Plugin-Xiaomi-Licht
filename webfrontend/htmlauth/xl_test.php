@@ -117,9 +117,11 @@ function xl_test_zeilen($offen)
     $cfg = xl_config(false);
     $pid = xl_dienst_pid();
     $laeuft = xl_dienst_laeuft();
-    $z[] = array($laeuft ? true : (xl_dienst_soll() ? false : null), xl_t('TEST.F_DIENST'),
-        $laeuft ? sprintf(xl_t('TEST.A_DIENST_LAEUFT'), $pid ? (string) $pid : '-')
-                : xl_t(xl_dienst_soll() ? 'TEST.A_DIENST_STEHT' : 'TEST.A_DIENST_AUS'));
+    $soll = xl_dienst_soll();
+    /* Ohne soll_laufen startet der Waechter nicht, der Satz A_DIENST_STEHT waere dann falsch. */
+    $steht = is_file(xl_paths()['datadir'] . '/soll_laufen') ? xl_t('TEST.A_DIENST_STEHT') : gesund_t('DIENST_STEHT');
+    $z[] = array($laeuft ? true : ($soll ? false : null), xl_t('TEST.F_DIENST'),
+        $laeuft ? sprintf(xl_t('TEST.A_DIENST_LAEUFT'), $pid ? (string) $pid : '-') : ($soll ? $steht : xl_t('TEST.A_DIENST_AUS')));
     $leb = xl_dienst_lebenszeichen();
     if ($laeuft) {
         $z[] = array($leb >= 0 && $leb <= 90, xl_t('TEST.F_LEBENSZEICHEN'),
