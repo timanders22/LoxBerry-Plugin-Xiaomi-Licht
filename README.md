@@ -3,9 +3,18 @@
 Bindet Deckenleuchten von Xiaomi und Yeelight an Loxone an und meldet den **echten Zustand** zurück – auch wenn jemand
 die Lampe über die Mi-Home- oder Yeelight-App, Alexa oder den Wandschalter verändert.
 
-Version 0.9.22 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
+Version 0.9.23 · Lizenz MIT · LoxBerry ab 3.0.0 · PHP 7.4 und 8.x
 
 ---
+
+## Neu in 0.9.23
+
+- **Behoben – „antwortet nicht mehr“ beim Start:** War eine Leuchte kurz vor einem Neustart, einem Update oder einem Stromausfall nicht erreichbar, meldete das Plugin beim Start des Dienstes sofort „antwortet nicht mehr“ und gleich darauf „antwortet wieder“. Es fragt die Leuchte jetzt erst und urteilt dann; die 30 Minuten zählen nur Zeit, in der der Dienst lief.
+- Eine Leuchte, der Token und LAN-Zugang fehlen, meldet nicht mehr „antwortet nicht mehr“. Der Healthcheck nennt den fehlenden Token wie bisher.
+- **Behoben – zwei Leuchten mit demselben Namen:** Solange eine der beiden antwortete, meldete das Plugin den Ausfall der anderen nicht, und der Dienst schrieb seinen Merker mehrmals je Sekunde neu. Jetzt steht in Ansage, Meldung und Healthcheck die Nummer der Lampe hinter dem Namen, etwa „Decke 2“. Ist der Name eindeutig, bleibt er, wie er ist.
+- **Behoben – Dienst angehalten:** Wurde der Dienst mit dem Knopf angehalten, während eine Leuchte als ausgefallen gemeldet war, blieb ein andauernder Ausfall nach dem nächsten Start stumm, und nach einem behobenen kam Tage später noch „antwortet wieder“. Mit dem Anhalten ist die Meldung jetzt erledigt: Ein andauernder Ausfall wird nach einer halben Stunde neu gemeldet, eine Entwarnung kommt nicht mehr. Dasselbe gilt, wenn Sie eine Leuchte aus der Liste nehmen oder ihren Token löschen. Nach einem Neustart des Dienstes oder einem Update gilt eine gemeldete Störung wie bisher als gemeldet.
+- **Ansagen und SignalBot:** Hat sich eine Störung schon erledigt, bevor die Meldung hinausgeht, wird sie nicht mehr gesendet. Was während einer laufenden Ansage dazukommt, geht gleich danach hinaus und bleibt nicht liegen. Tritt dieselbe Störung nach einer Entwarnung bald wieder ein und hält an, kommt die zweite Meldung, sobald die eingestellte Sperre („Dieselbe Meldung frühestens wieder nach“) vorbei ist; bisher blieb sie aus. Wird eine Meldung eingeschaltet, während die Störung schon besteht, kommt sie nach der üblichen Wartezeit einmal; bisher blieb sie aus. Wer die Ansage ausschaltet, während eine Meldung noch auf das Ende der Sperre wartet, bekommt sie über SignalBot, sofern das eingeschaltet ist. Ist der MQTT-Broker gerade nicht erreichbar, geht die Meldung an SignalBot hinaus, sobald er wieder da ist; bisher ging sie verloren.
+- **Healthcheck bei voller oder gesperrter Speicherkarte:** Lassen sich Daten- oder Konfigurationsordner des Plugins nicht beschreiben, nennt der Healthcheck das jetzt als Warnung.
 
 ## Neu in 0.9.22
 

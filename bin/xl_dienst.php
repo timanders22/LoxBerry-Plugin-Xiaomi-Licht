@@ -572,6 +572,7 @@ function xl_dz_werte_schreiben(array $lampen)
 function xl_dienst_lauf()
 {
     $lampen = array();
+    $namen = array();
     $cfg = xl_config(false);
     $gesendet = array();
     $zaehler = 0;
@@ -588,6 +589,9 @@ function xl_dienst_lauf()
             $cfg_zeit = $jetzt;
             $cfg = xl_config(false);
             $soll = xl_lampen($cfg);
+            $vorher = $namen;
+            $namen = xl_lampen_namen($soll);
+            foreach (array_diff($vorher, $namen) as $weg) { xl_ansage_flanke('geraet', null, $weg); }     // entfernt oder umbenannt
             foreach ($lampen as $nr => $d) {
                 if (!isset($soll[$nr]) || xl_dz_merkmal($soll[$nr]) !== $d['merk']) {
                     xl_dz_schliessen($lampen[$nr]);
@@ -626,8 +630,6 @@ function xl_dienst_lauf()
         $takt = max(5, min(60, (int) $cfg['abfrage_s']));
         foreach ($lampen as $nr => $d) {
             $vorher = array($d['erreichbar'], $d['weg'], $d['werte']);
-            /* Die Leuchte als Ansage, nach 30 Minuten Dauer; der Name des Nutzers, nie Adresse oder Token. Legt nur hin. */
-            xl_ansage_flanke('geraet', empty($d['erreichbar']), (string) $d['l']['name'] !== '' ? (string) $d['l']['name'] : (string) $nr, 1800);
             if (xl_dz_lan_gewollt($lampen[$nr]) && !is_array($lampen[$nr]['v']) && $jetzt >= $lampen[$nr]['lan_naechst']) {
                 xl_dz_lan_verbinden($nr, $lampen[$nr]);
             }
@@ -659,6 +661,11 @@ function xl_dienst_lauf()
             }
             if ($vorher !== array($lampen[$nr]['erreichbar'], $lampen[$nr]['weg'], $lampen[$nr]['werte'])) {
                 $geaendert = true;
+            }
+            /* Die Leuchte als Ansage, nach 30 Minuten Dauer; der Name des Nutzers, nie Adresse oder Token. Legt nur hin.
+               Erst wenn feststeht, ob sie antwortet (grund leer: noch offen); ohne Zugang setzt null still zurueck. */
+            if ($lampen[$nr]['grund'] !== '') {
+                xl_ansage_flanke('geraet', $lampen[$nr]['grund'] === 'TOKEN_FEHLT' ? null : empty($lampen[$nr]['erreichbar']), $namen[$nr], 1800);
             }
         }
         /* Auf LAN-Pushes warten - hoechstens 0,25 s, damit Warteschlange und Abfragen puenktlich bleiben. */
